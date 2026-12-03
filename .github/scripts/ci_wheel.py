@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+import urllib.parse
 import urllib.request
 import venv
 import zipfile
@@ -294,9 +295,11 @@ def manifest() -> None:
     else:
         tag = f"cp314t-{version}-qt{qt_version}-{os.environ['GITHUB_RUN_NUMBER']}"
 
-    base = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/"
+    # The "+" in the version is written as %2B, as GitHub does in its own links.
+    base = (f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/"
+            f"{urllib.parse.quote(tag)}/")
     for wheel in wheels:
-        wheel["url"] = base + wheel["file"]
+        wheel["url"] = base + urllib.parse.quote(wheel["file"])
 
     text = json.dumps({"tag": tag, "python": "cp314t", "pyside_version": version,
                        "qt_version": qt_version, "commit": os.environ["GITHUB_SHA"],

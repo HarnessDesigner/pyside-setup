@@ -27,6 +27,7 @@ Changes made by HarnessDesigner, starting 2026-12-03:
 | `build_scripts/platforms/windows_desktop.py` | Copies the Qt dependency and Visual C++ runtime DLLs into the wheel when building outside Qt's own CI. |
 | `.github/workflows/wheels.yml`, `.github/scripts/ci_wheel.py` | Added: build, test and release of the wheels. |
 | `build_scripts/config.py` | Puts the notice and license texts into every wheel. |
+| `build_scripts/wheel_utils.py` | Adds `+t` to the package version of free-threaded builds. |
 | `NOTICE.txt`, `README.md`, `README.pyside6.md`, `README.shiboken6.md` | These notices. |
 
 The git history is the exact record:
@@ -46,6 +47,10 @@ install them together with a free-threaded Python 3.14:
 ```
 python3.14t -m pip install <shiboken6 wheel> <pyside6 wheel>
 ```
+
+The version ends in `+t` (for example `6.12.0a1+t`), so these wheels are never
+mistaken for an official release with the same number. To require exactly this
+build, include the suffix: `PySide6==6.12.0a1+t`.
 
 They use the same package names as the official ones, so they replace an
 official PySide6 in the same environment. Importing `PySide6.QtQmlFeatures`

@@ -62,6 +62,13 @@ def get_package_version():
     # is a development snapshot build.
     if OPTION["SNAPSHOT_BUILD"]:
         final_version = f"{final_version}.dev{get_package_timestamp()}"
+
+    # Mark the wheels built for free-threaded Python, so that their version is
+    # never the same as that of an official PySide6 release. This has to be a
+    # "+" label: a "t" written straight onto the number is not a valid version.
+    if get_config_var("Py_GIL_DISABLED"):
+        separator = "." if "+" in final_version else "+"
+        final_version = f"{final_version}{separator}t"
     return final_version
 
 
