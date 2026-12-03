@@ -57,12 +57,16 @@ jobs:
             qt_host: windows
             qt_arch: win64_msvc2022_64
             libclang: windows-vs2022_64
-          - name: macOS universal2
-            id: macos
-            os: macos-15
-            qt_host: mac
-            qt_arch: clang_64
-            libclang: macos-universal
+          # macOS is switched off for the time being: GitHub's macOS runners often
+          # never pick a job up (https://github.com/actions/runner-images/issues/15291).
+          # Uncomment to bring it back. macos-15-intel is the other label to try;
+          # it builds both architectures but only tests x86_64.
+          # - name: macOS universal2
+          #   id: macos
+          #   os: macos-15
+          #   qt_host: mac
+          #   qt_arch: clang_64
+          #   libclang: macos-universal
 
     steps:
       - name: Allow long paths
