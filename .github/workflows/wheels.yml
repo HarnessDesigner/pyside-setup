@@ -71,19 +71,25 @@ jobs:
 
       - uses: actions/checkout@v7.0.0
 
+      # Every command step writes its output to the screen and to logs/.
+      # ci_wheel.py does that itself; this step is plain shell and uses tee.
       - name: Install Linux system packages
         if: runner.os == 'Linux'
+        shell: bash # turns on pipefail, so tee cannot hide a failure
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libgl1-mesa-dev libegl1-mesa-dev libglu1-mesa-dev libvulkan-dev \
-            libfontconfig1-dev libfreetype6-dev libdbus-1-dev libglib2.0-0 \
-            libxkbcommon-dev libxkbcommon-x11-dev \
-            libx11-xcb-dev libxcb1-dev libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
-            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
-            libxcb-xinerama0 libxcb-xfixes0 \
-            libnss3 libnspr4 libasound2 libxcomposite1 libxdamage1 libxrandr2 \
-            libxtst6 libxi6 libxkbfile1 libcups2 libgssapi-krb5-2
+          mkdir -p logs
+          {
+            sudo apt-get update
+            sudo apt-get install -y \
+              libgl1-mesa-dev libegl1-mesa-dev libglu1-mesa-dev libvulkan-dev \
+              libfontconfig1-dev libfreetype6-dev libdbus-1-dev libglib2.0-0 \
+              libxkbcommon-dev libxkbcommon-x11-dev \
+              libx11-xcb-dev libxcb1-dev libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+              libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+              libxcb-xinerama0 libxcb-xfixes0 \
+              libnss3 libnspr4 libasound2 libxcomposite1 libxdamage1 libxrandr2 \
+              libxtst6 libxi6 libxkbfile1 libcups2 libgssapi-krb5-2
+          } 2>&1 | tee logs/1-system-packages.log
 
       # Only used to run the download tools. It must come before the 3.14t setup
       # so that 3.14t is the interpreter left on PATH.
@@ -125,7 +131,49 @@ jobs:
         with:
           name: pyside6-cp314t-${{ matrix.id }}
           path: |
-            dist/PySide6-*.whl
+            dist/pyside6-*.whl
             dist/shiboken6-*.whl
           if-no-files-found: error
           compression-level: 0
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-${{ matrix.id }}
+          path: logs/
+          if-no-files-found: warn
+
+  # The complete logs GitHub keeps, one file per job. Unlike logs/ they also hold
+  # the steps that are actions (checkout, Python and CMake setup), whose output
+  # cannot be captured from inside the job.
+  job-logs:
+    name: Collect the job logs
+    needs: wheel
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+
+    steps:
+      - name: Download the job logs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTEMPT: ${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          mkdir logs
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.status == "completed") | "\(.id) \(.name)"' |
+          while read -r id name; do
+            echo "downloading the log of: $name"
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" > "logs/${name// /-}.log" ||
+              echo "::warning::no log available for $name"
+          done
+          ls -l logs
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: logs-complete-jobs
+          path: logs/
+          if-no-files-found: error

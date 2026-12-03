@@ -5,6 +5,9 @@ fetch   download the prebuilt Qt SDK and libclang into DEPS_DIR
 build   build the shiboken6 and PySide6 wheels into dist/ with 3.14t
 test    install the wheels into a fresh environment and use them with the
         Qt SDK moved out of the way
+
+Everything a step prints, including the output of the programs it starts, goes
+to the screen and to a file in logs/.
 """
 from __future__ import annotations
 
@@ -20,6 +23,9 @@ from pathlib import Path
 
 SOURCE_DIR = Path(__file__).resolve().parents[2]
 DIST_DIR = SOURCE_DIR / "dist"
+LOG_DIR = SOURCE_DIR / "logs"
+# Set for the child process that does the work while its parent writes the log.
+LOGGED = "CI_WHEEL_LOGGED"
 WHEEL_TAG = "-cp314-cp314t-"
 LIBCLANG_URL = "https://download.qt.io/development_releases/prebuilt/libclang/"
 
@@ -199,11 +205,17 @@ def build() -> None:
 
     run(command, cwd=SOURCE_DIR)
 
+    for wheel in sorted(DIST_DIR.glob("*.whl")):
+        print(f"built {wheel.name} ({wheel.stat().st_size / 1e6:.1f} MB)")
+
 
 def find_wheel(project: str) -> Path:
-    found = sorted(DIST_DIR.glob(f"{project}-*.whl"))
+    # setuptools writes the project name in lower case: pyside6-...whl
+    wheels = sorted(DIST_DIR.glob("*.whl"))
+    found = [x for x in wheels if x.name.lower().startswith(f"{project.lower()}-")]
     if len(found) != 1:
-        raise RuntimeError(f"Expected one {project} wheel in {DIST_DIR}, found: {found}")
+        names = [x.name for x in wheels]
+        raise RuntimeError(f"Expected one {project} wheel in {DIST_DIR}, which holds: {names}")
     if WHEEL_TAG not in found[0].name:
         raise RuntimeError(f"{found[0].name} is not tagged {WHEEL_TAG}")
     return found[0]
@@ -231,8 +243,35 @@ def test() -> None:
         hidden.rename(sdk)
 
 
+def run_logged(step: str, log_file: Path) -> int:
+    """Run a step in a child process and copy all of its output into log_file.
+
+    Reading the child's pipe catches what the compiler and the other programs
+    write as well, and the traceback if the step fails.
+    """
+    log_file.parent.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, PYTHONUNBUFFERED="1", **{LOGGED: "1"})
+    command = [sys.executable, str(Path(__file__).resolve()), step]
+    with open(log_file, "wb") as log:
+        with subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT) as process:
+            for chunk in iter(lambda: process.stdout.read1(65536), b""):
+                sys.stdout.buffer.write(chunk)
+                sys.stdout.buffer.flush()
+                log.write(chunk)
+                log.flush()
+    return process.returncode
+
+
 if __name__ == "__main__":
-    steps = {"fetch": fetch, "build": build, "test": test}
+    # Step name: (function, log file). The numbers are the order in the workflow.
+    steps = {"fetch": (fetch, "2-download.log"),
+             "build": (build, "3-build.log"),
+             "test": (test, "4-test.log")}
     if len(sys.argv) != 2 or sys.argv[1] not in steps:
         sys.exit(f"usage: ci_wheel.py [{'|'.join(steps)}]")
-    steps[sys.argv[1]]()
+    function, log_name = steps[sys.argv[1]]
+    if os.environ.get(LOGGED):
+        function()
+    else:
+        sys.exit(run_logged(sys.argv[1], LOG_DIR / log_name))

@@ -610,7 +610,11 @@ struct DyingChild
 
 // Defined with the other state-lock transactions, declared here: both
 // destruction paths need it, and this is the first of them.
+// Explicit C++ linkage, because this sits in the extern "C" block and MSVC
+// rejects a function with C linkage that returns a C++ class (C2526).
+extern "C++" {
 static std::vector<DyingChild> collectDyingChildren(SbkObject *root);
+}
 
 // A deallocation whose destructor waits for the last lease in its owned set.
 // The wrapper is freed by then and is a key only; the lease holders are
