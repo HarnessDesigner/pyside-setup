@@ -238,10 +238,29 @@ def download_and_extract_7z_to_cache(url, cache_dir):
         download_and_extract_7z(url, cache_dir)
 
 
+def copy_local_dependency_dlls(_vars, destination_qt_dir, artifacts):
+    """Outside the Qt CI, take the dependency DLLs from what is installed: the
+       MSVC runtime from the compiler's redistributable folder and the rest
+       (such as opengl32sw.dll) from the Qt installation."""
+    copydir("{qt_bin_dir}", destination_qt_dir, _filter=artifacts, recursive=False,
+            _vars=_vars)
+    redist = os.environ.get("VCToolsRedistDir")
+    if not redist:
+        log.warning("VCToolsRedistDir is not set, the MSVC runtime DLLs are not packaged.")
+        return
+    arch = "x64"
+    if platform.machine() == "ARM64":
+        arch = "arm64"
+    for runtime_dir in sorted((Path(redist) / arch).glob("Microsoft.VC*")):
+        copydir(runtime_dir, destination_qt_dir, _filter=artifacts, recursive=False,
+                _vars=_vars)
+
+
 def download_qt_dependency_dlls(_vars, destination_qt_dir, artifacts):
     # Extract Qt dependency dlls when building on Qt CI.
     if not in_coin():
         log.info("Qt dependency DLLs will not be downloaded and extracted.")
+        copy_local_dependency_dlls(_vars, destination_qt_dir, artifacts)
         return
 
     cache_dir = get_cache_dir()

@@ -640,6 +640,14 @@ class PysideBuild(_build, CommandMixin, BuildInfoCollectorMixin):
             cmake_cmd.append(f"-DPython_EXECUTABLE={self.py_executable}")
             cmake_cmd.append(f"-DPython_INCLUDE_DIR={self.py_include_dir}")
             cmake_cmd.append(f"-DPython_LIBRARY={self.py_library}")
+            if sysconfig.get_config_var("Py_GIL_DISABLED"):
+                # CMake's FindPython passes over free-threaded Python unless asked for it.
+                cmake_cmd.append("-DPython_FIND_ABI=ANY;ANY;ANY;ON")
+                cl_options = os.environ.get("CL", "")
+                if sys.platform == "win32" and "Py_GIL_DISABLED" not in cl_options:
+                    # The Windows headers are shared with the GIL build, so the
+                    # compiler (which reads %CL%) has to be told which one this is.
+                    os.environ["CL"] = f"/DPy_GIL_DISABLED=1 {cl_options}".strip()
 
         # If a custom shiboken cmake config directory path was provided, pass it to CMake.
         if OPTION["SHIBOKEN_CONFIG_DIR"] and config.is_internal_pyside_build():

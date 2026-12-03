@@ -58,6 +58,9 @@ def _get_py_library_win(build_type, py_version, py_prefix, py_libdir,
         static_lib_name = f"libpython{py_version.replace('.', '')}{dbg_postfix}.a"
         return Path(py_libdir) / static_lib_name
     v = py_version.replace(".", "")
+    if get_config_var("Py_GIL_DISABLED"):
+        # Free-threaded CPython has its own import library, e.g. python314t.lib
+        v += "t"
     python_lib_name = f"python{v}{dbg_postfix}.lib"
     return Path(py_libdir) / python_lib_name
 

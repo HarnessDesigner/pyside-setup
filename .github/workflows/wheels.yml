@@ -1,0 +1,131 @@
+# Builds PySide6 and shiboken6 wheels for free-threaded CPython 3.14 (3.14t).
+#
+# Qt itself is NOT compiled: the official prebuilt shared libraries are
+# downloaded and the ones PySide6 needs are copied into the PySide6 wheel
+# ("--standalone" build).
+
+name: Free-threaded wheels
+
+on:
+  push:
+    branches: [free-threading]
+  pull_request:
+    branches: [free-threading]
+  workflow_dispatch:
+    inputs:
+      qt_version:
+        description: Qt version to build against
+        default: '6.12.1'
+      qt_modules:
+        description: Qt add-on modules to install on top of the base Qt install
+        default: 'qtwebengine qtpdf qtwebchannel qtpositioning qtimageformats'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: ${{ inputs.qt_version || '6.12.1' }}
+  QT_MODULES: ${{ inputs.qt_modules || 'qtwebengine qtpdf qtwebchannel qtpositioning qtimageformats' }}
+  LIBCLANG_VERSION: '22.1.8'
+  # aqtinstall 3.3.0 cannot install WebEngine / PDF for Qt 6.12; the fix is only
+  # in its git repository so far. Go back to a release once there is one.
+  AQT_SOURCE: 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4'
+
+jobs:
+  wheel:
+    name: ${{ matrix.name }} cp314t
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64
+            id: linux
+            os: ubuntu-22.04
+            qt_host: linux
+            qt_arch: linux_gcc_64
+            libclang: linux-Rhel9.6-gcc11.4-x86_64
+          - name: Windows x86_64
+            id: windows
+            os: windows-2022
+            qt_host: windows
+            qt_arch: win64_msvc2022_64
+            libclang: windows-vs2022_64
+          - name: macOS universal2
+            id: macos
+            os: macos-15
+            qt_host: mac
+            qt_arch: clang_64
+            libclang: macos-universal
+
+    steps:
+      - name: Allow long paths
+        if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
+
+      - uses: actions/checkout@v7.0.0
+
+      - name: Install Linux system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgl1-mesa-dev libegl1-mesa-dev libglu1-mesa-dev libvulkan-dev \
+            libfontconfig1-dev libfreetype6-dev libdbus-1-dev libglib2.0-0 \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-xcb-dev libxcb1-dev libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+            libxcb-xinerama0 libxcb-xfixes0 \
+            libnss3 libnspr4 libasound2 libxcomposite1 libxdamage1 libxrandr2 \
+            libxtst6 libxi6 libxkbfile1 libcups2 libgssapi-krb5-2
+
+      # Only used to run the download tools. It must come before the 3.14t setup
+      # so that 3.14t is the interpreter left on PATH.
+      - name: Set up Python for the download tools
+        id: tools-python
+        uses: actions/setup-python@v6.2.0
+        with:
+          python-version: '3.13'
+
+      - name: Download prebuilt Qt and libclang
+        env:
+          DEPS_DIR: ${{ runner.temp }}/deps
+          QT_HOST: ${{ matrix.qt_host }}
+          QT_ARCH: ${{ matrix.qt_arch }}
+          LIBCLANG_PLATFORM: ${{ matrix.libclang }}
+        run: python .github/scripts/ci_wheel.py fetch
+
+      - name: Set up free-threaded Python
+        uses: actions/setup-python@v6.2.0
+        with:
+          python-version: '3.14t'
+
+      - uses: lukka/get-cmake@latest
+
+      - name: Build wheels
+        id: build
+        env:
+          DEPS_DIR: ${{ runner.temp }}/deps
+        run: python .github/scripts/ci_wheel.py build
+
+      - name: Test the wheels without the Qt SDK
+        env:
+          DEPS_DIR: ${{ runner.temp }}/deps
+        run: python .github/scripts/ci_wheel.py test
+
+      # Kept even when the test fails, so the wheels can be examined.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: pyside6-cp314t-${{ matrix.id }}
+          path: |
+            dist/PySide6-*.whl
+            dist/shiboken6-*.whl
+          if-no-files-found: error
+          compression-level: 0
