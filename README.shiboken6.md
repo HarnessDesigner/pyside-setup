@@ -1,5 +1,11 @@
 # Shiboken6 module
 
+> **Modified, unofficial build for free-threaded CPython 3.14**, maintained by
+> HarnessDesigner and modified starting 2026-12-03. It is not provided, endorsed
+> or supported by The Qt Company or the Qt Project. This version is distributed
+> under the LGPL version 3. Changes, licenses and source code:
+> <https://github.com/HarnessDesigner/pyside-setup/tree/free-threading>
+
 The purpose of the **shiboken6 Python module**
 is to access information related to the binding generation that could be used to integrate
 C++ programs to Python, or even to get useful information to debug

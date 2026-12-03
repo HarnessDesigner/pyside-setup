@@ -1,0 +1,48 @@
+PySide6 and Shiboken6 for free-threaded CPython 3.14 - modified, unofficial build
+
+This is a modified version of Qt for Python (PySide6 and Shiboken6), maintained
+by HarnessDesigner and modified starting 2026-12-03. It is not provided,
+endorsed or supported by The Qt Company or the Qt Project. Copyright remains
+with The Qt Company Ltd. and the other authors named in the source files.
+
+
+License
+-------
+
+The PySide6 and Shiboken6 libraries in this distribution are distributed under
+the GNU Lesser General Public License version 3 (LICENSES/LGPL-3.0-only.txt),
+which adds permissions to the GNU General Public License version 3
+(LICENSES/GPL-3.0-only.txt). The Qt libraries in the pyside6 wheel are the
+unmodified official binaries, used under the same license. All of it comes
+without any warranty.
+
+Parts under other licenses:
+
+ * The Qt tools (such as designer, linguist, assistant, uic, rcc and the QML
+   tools) and the Shiboken generator: GPL version 3 with the Qt GPL exception
+   (LICENSES/Qt-GPL-exception-1.0.txt).
+ * Some Qt modules, among them Qt QML Compiler, which the Windows wheel
+   contains: GPL version 3. See https://doc.qt.io/qt-6/licensing.html
+ * Files marked BSD-3-Clause: LICENSES/BSD-3-Clause.txt
+ * Qt WebEngine (which contains Chromium) and other third-party code:
+   https://doc.qt.io/qt-6/licenses-used-in-qt.html
+   https://doc.qt.io/qt-6/qtwebengine-licensing.html
+ * In the Windows wheel, the Microsoft Visual C++ runtime and the Mesa software
+   OpenGL library, each under its own terms.
+
+
+Source code
+-----------
+
+PySide6 and Shiboken6 including the modifications:
+    https://github.com/HarnessDesigner/pyside-setup
+The tag of a release marks the exact source it was built from, and README.md
+there lists the changes.
+
+Qt, unmodified, in the version these wheels were built with (shown by
+PySide6.QtCore.qVersion()):
+    https://download.qt.io/official_releases/qt/
+    https://download.qt.io/archive/qt/
+
+The libraries are linked dynamically. You may replace them with your own
+modified builds.

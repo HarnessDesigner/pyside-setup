@@ -5,6 +5,8 @@ fetch   download the prebuilt Qt SDK and libclang into DEPS_DIR
 build   build the shiboken6 and PySide6 wheels into dist/ with 3.14t
 test    install the wheels into a fresh environment and use them with the
         Qt SDK moved out of the way
+manifest
+        describe the wheels collected in release-assets/ in manifest.json
 
 Everything a step prints, including the output of the programs it starts, goes
 to the screen and to a file in logs/.
@@ -12,6 +14,7 @@ to the screen and to a file in logs/.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -19,14 +22,20 @@ import sys
 import sysconfig
 import urllib.request
 import venv
+import zipfile
 from pathlib import Path
 
 SOURCE_DIR = Path(__file__).resolve().parents[2]
 DIST_DIR = SOURCE_DIR / "dist"
 LOG_DIR = SOURCE_DIR / "logs"
+# Where the release job puts the wheels of all platforms.
+RELEASE_DIR = SOURCE_DIR / "release-assets"
 # Set for the child process that does the work while its parent writes the log.
 LOGGED = "CI_WHEEL_LOGGED"
 WHEEL_TAG = "-cp314-cp314t-"
+# Every wheel has to carry these (license_files in build_scripts/config.py).
+LICENSE_FILES = ["NOTICE.txt", "LICENSES/LGPL-3.0-only.txt", "LICENSES/GPL-3.0-only.txt",
+                 "LICENSES/Qt-GPL-exception-1.0.txt", "LICENSES/BSD-3-Clause.txt"]
 LIBCLANG_URL = "https://download.qt.io/development_releases/prebuilt/libclang/"
 
 # Imported by the test step. The second table is only imported when the Qt
@@ -221,8 +230,19 @@ def find_wheel(project: str) -> Path:
     return found[0]
 
 
+def check_licenses(wheel: Path) -> None:
+    with zipfile.ZipFile(wheel) as archive:
+        names = archive.namelist()
+    for required in LICENSE_FILES:
+        if not any(name.endswith(f".dist-info/licenses/{required}") for name in names):
+            raise RuntimeError(f"{wheel.name} does not contain {required}")
+    print(f"{wheel.name} contains the notice and license texts")
+
+
 def test() -> None:
     wheels = [find_wheel("shiboken6"), find_wheel("PySide6")]
+    for wheel in wheels:
+        check_licenses(wheel)
     environment = deps_dir() / "test-env"
     venv.create(environment, with_pip=True, clear=True)
     python = venv_python(environment)
@@ -241,6 +261,50 @@ def test() -> None:
         run([python, "-c", TEST_PROGRAM, *modules], cwd=deps_dir(), env=env)
     finally:
         hidden.rename(sdk)
+
+
+def manifest() -> None:
+    """Write manifest.json for the programs that download and install a release.
+
+    The release tag is the pushed tag, or one made from the versions and the run
+    number for a run started by hand. It is handed on as the step output "tag".
+    """
+    wheels = []
+    versions = set()
+    for path in sorted(RELEASE_DIR.glob("*.whl")):
+        # project-version-qtversion-python-abi-platform.whl
+        project, version, qt_version, _, abi, platform = path.stem.split("-")
+        if f"-cp314-{abi}-" != WHEEL_TAG:
+            raise RuntimeError(f"{path.name} is not tagged {WHEEL_TAG}")
+        versions.add((version, qt_version))
+        wheels.append({"project": project.lower(), "platform": platform, "file": path.name,
+                       "size": path.stat().st_size,
+                       "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+
+    if len(versions) != 1:
+        raise RuntimeError(f"Expected wheels of one version in {RELEASE_DIR}: {sorted(versions)}")
+    for platform in {x["platform"] for x in wheels}:
+        projects = sorted(x["project"] for x in wheels if x["platform"] == platform)
+        if projects != ["pyside6", "shiboken6"]:
+            raise RuntimeError(f"Incomplete set of wheels for {platform}: {projects}")
+
+    version, qt_version = versions.pop()
+    if os.environ.get("GITHUB_REF_TYPE") == "tag":
+        tag = os.environ["GITHUB_REF_NAME"]
+    else:
+        tag = f"cp314t-{version}-qt{qt_version}-{os.environ['GITHUB_RUN_NUMBER']}"
+
+    base = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/"
+    for wheel in wheels:
+        wheel["url"] = base + wheel["file"]
+
+    text = json.dumps({"tag": tag, "python": "cp314t", "pyside_version": version,
+                       "qt_version": qt_version, "commit": os.environ["GITHUB_SHA"],
+                       "wheels": wheels}, indent=2)
+    (RELEASE_DIR / "manifest.json").write_text(text + "\n", encoding="utf-8")
+    print(text)
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        output.write(f"tag={tag}\n")
 
 
 def run_logged(step: str, log_file: Path) -> int:
@@ -267,7 +331,8 @@ if __name__ == "__main__":
     # Step name: (function, log file). The numbers are the order in the workflow.
     steps = {"fetch": (fetch, "2-download.log"),
              "build": (build, "3-build.log"),
-             "test": (test, "4-test.log")}
+             "test": (test, "4-test.log"),
+             "manifest": (manifest, "5-manifest.log")}
     if len(sys.argv) != 2 or sys.argv[1] not in steps:
         sys.exit(f"usage: ci_wheel.py [{'|'.join(steps)}]")
     function, log_name = steps[sys.argv[1]]

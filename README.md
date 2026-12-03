@@ -1,4 +1,103 @@
-# Qt For Python
+# PySide6 for free-threaded Python 3.14 (modified, unofficial)
+
+**This is a modified copy of [Qt for Python](https://wiki.qt.io/Qt_for_Python)
+(PySide6 and Shiboken6). It is not an official Qt release.** It is maintained by
+HarnessDesigner. The Qt Company and the Qt Project do not provide, endorse or
+support it. For official PySide6, see [PyPI](https://pypi.org/project/PySide6/)
+and the [upstream repository](https://github.com/pyside/pyside-setup).
+
+## What you are looking at
+
+ * Based on upstream's work-in-progress `free-threading` branch, version
+   6.12.0a1 (an alpha), at commit `2525adcff` of 2026-09-25.
+ * Its purpose is to build wheels for free-threaded CPython 3.14 (`cp314t`).
+ * Qt is **not** compiled or modified here. The wheels carry the official
+   prebuilt Qt 6.12.1 libraries, including the WebEngine, PDF, WebChannel,
+   Positioning and image format add-ons.
+
+## What was modified
+
+Changes made by HarnessDesigner, starting 2026-12-03:
+
+| File | Change |
+|---|---|
+| `sources/shiboken6/libshiboken/basewrapper.cpp` | Gives one forward declaration C++ linkage, so that it compiles with MSVC. |
+| `build_scripts/main.py` | Lets CMake find free-threaded Python, and defines `Py_GIL_DISABLED` on Windows. |
+| `build_scripts/build_info_collector.py` | Links against the free-threaded import library (`python314t.lib`) on Windows. |
+| `build_scripts/platforms/windows_desktop.py` | Copies the Qt dependency and Visual C++ runtime DLLs into the wheel when building outside Qt's own CI. |
+| `.github/workflows/wheels.yml`, `.github/scripts/ci_wheel.py` | Added: build, test and release of the wheels. |
+| `build_scripts/config.py` | Puts the notice and license texts into every wheel. |
+| `NOTICE.txt`, `README.md`, `README.pyside6.md`, `README.shiboken6.md` | These notices. |
+
+The git history is the exact record:
+[all changes against the upstream commit](https://github.com/HarnessDesigner/pyside-setup/compare/2525adcff...free-threading).
+
+## Downloading and installing
+
+Wheels are published on the
+[Releases page](https://github.com/HarnessDesigner/pyside-setup/releases) for
+Windows x86_64 and Linux x86_64 (built on Ubuntu 22.04). macOS wheels are not
+being built at the moment. Each release has a `manifest.json` that lists its
+wheels with their SHA-256 checksums.
+
+Download both the `shiboken6` and the `pyside6` wheel for your platform and
+install them together with a free-threaded Python 3.14:
+
+```
+python3.14t -m pip install <shiboken6 wheel> <pyside6 wheel>
+```
+
+They use the same package names as the official ones, so they replace an
+official PySide6 in the same environment. Importing `PySide6.QtQmlFeatures`
+turns the global interpreter lock back on, because that module declares that it
+needs it.
+
+## License
+
+The PySide6 and Shiboken6 libraries are offered by upstream under
+LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only or a commercial Qt license. **This
+modified version is distributed under the
+[GNU Lesser General Public License version 3](LICENSES/LGPL-3.0-only.txt)**,
+which adds permissions to the
+[GNU General Public License version 3](LICENSES/GPL-3.0-only.txt). The changes
+listed above are offered under the same terms as the files they change. All
+copyright notices of The Qt Company and other authors remain in place. This
+software comes without any warranty. Every wheel and every release carries
+[NOTICE.txt](NOTICE.txt) and the license texts.
+
+**Not everything in this repository or in the wheels is LGPL:**
+
+ * The Qt tools in the `pyside6` wheel (such as `designer`, `linguist`,
+   `assistant`, `uic`, `rcc` and the QML tools) are under GPL version 3 with the
+   [Qt GPL exception](LICENSES/Qt-GPL-exception-1.0.txt).
+ * Some Qt modules are available as open source only under the GPL. Among them
+   is Qt QML Compiler, which the Windows wheel contains (`Qt6QmlCompiler`). See
+   [Qt licensing](https://doc.qt.io/qt-6/licensing.html).
+ * The Shiboken generator (`sources/shiboken6_generator`) is under GPL version 3
+   with the Qt GPL exception. Its wheel is not part of the releases.
+ * Qt WebEngine (which contains Chromium) and other bundled third-party code
+   have their own licenses. See
+   [licenses used in Qt](https://doc.qt.io/qt-6/licenses-used-in-qt.html) and
+   [Qt WebEngine licensing](https://doc.qt.io/qt-6/qtwebengine-licensing.html).
+ * The Windows wheel also carries Microsoft's Visual C++ runtime and the Mesa
+   software OpenGL library, each under its own terms.
+
+### Source code
+
+ * PySide6 and Shiboken6, with the modifications: this repository. A release's
+   tag marks the exact source it was built from.
+ * Qt 6.12.1, unmodified:
+   [qt-everywhere-src-6.12.1.tar.xz](https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz).
+
+The Qt, PySide6 and Shiboken6 libraries are linked dynamically. You may replace
+them with your own modified builds: change the source, build the wheels with the
+steps in `.github/workflows/wheels.yml`, and install them.
+
+Qt is a trademark of The Qt Company Ltd.
+
+---
+
+# Qt For Python (upstream README)
 
 Qt For Python is the [Python Qt bindings project](https://wiki.qt.io/Qt_for_Python),
 providing access to the complete Qt framework as well as to generator tools for

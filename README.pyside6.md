@@ -1,5 +1,14 @@
 # PySide6
 
+> **Modified, unofficial build for free-threaded CPython 3.14**, maintained by
+> HarnessDesigner and modified starting 2026-12-03. It is not provided, endorsed
+> or supported by The Qt Company or the Qt Project. This version is distributed
+> under the LGPL version 3; the bundled Qt tools and some other components have
+> other licenses. Changes, licenses and source code:
+> <https://github.com/HarnessDesigner/pyside-setup/tree/free-threading>
+>
+> The text below is upstream's and describes the official packages.
+
 ### Introduction
 
 **Important:** for Qt5 compatibility, check [PySide2](https://pypi.org/project/PySide2)

@@ -124,6 +124,14 @@ class Config(metaclass=Singleton):
         self.setup_kwargs['long_description'] = self.get_long_description()
         self.setup_kwargs['cmdclass'] = cmd_class_dict
         self.setup_kwargs['version'] = package_version
+        # The notice and the license texts that every wheel carries with it.
+        self.setup_kwargs['license_files'] = [
+            "NOTICE.txt",
+            "LICENSES/LGPL-3.0-only.txt",
+            "LICENSES/GPL-3.0-only.txt",
+            "LICENSES/Qt-GPL-exception-1.0.txt",
+            "LICENSES/BSD-3-Clause.txt",
+        ]
 
         if log_level == LogLevel.QUIET:
             # Tells setuptools to be quiet, and only print warnings or errors.
