@@ -453,10 +453,13 @@ static FunctionArgumentsResult extractFunctionArgumentsFromSlot(PyObject *slot)
 {
     FunctionArgumentsResult ret;
     ret.isMethod = PyMethod_Check(slot);
-    const bool isFunction = PyFunction_Check(slot);
+    // A method does not have to wrap a Python function: Cython binds its compiled
+    // functions with PyMethod_New(), and types.MethodType() takes any callable.
+    // PyFunction_GET_CODE() does not check, so it must only be given a function.
+    PyObject *function = ret.isMethod ? PyMethod_GET_FUNCTION(slot) : slot;
 
-    if (ret.isMethod || isFunction) {
-        ret.function = ret.isMethod ? PyMethod_GET_FUNCTION(slot) : slot;
+    if (PyFunction_Check(function)) {
+        ret.function = function;
         ret.objCode = reinterpret_cast<PepCodeObject *>(PyFunction_GET_CODE(ret.function));
         ret.functionName = PepFunction_GetName(ret.function);
 
@@ -483,6 +486,26 @@ static FunctionArgumentsResult extractFunctionArgumentsFromSlot(PyObject *slot)
         // it being actually being that.
         if (ret.objCode == nullptr)
             ret.function = nullptr;
+    } else if (ret.isMethod) {
+        // A method around something that is not a Python function. Cython's bound
+        // methods are of this kind: real method objects, without the im_self and
+        // im_func attributes of a "compiled method" above, around a compiled
+        // function that has __code__. Without a code object it counts as any
+        // other callback.
+        Shiboken::AutoDecRef code(PyObject_GetAttr(function, PySide::PySideMagicName::code()));
+        if (code.isNull() || !PepCode_Check(code.object())) {
+            PyErr_Clear();
+            return ret;
+        }
+        Shiboken::AutoDecRef name(PyObject_GetAttr(function, PySide::PySideMagicName::name()));
+        if (name.isNull()) {
+            PyErr_Clear();
+            return ret;
+        }
+        // Not retaining references, as above: the function keeps both alive.
+        ret.function = function;
+        ret.objCode = reinterpret_cast<PepCodeObject *>(code.object());
+        ret.functionName = name.object();
     } else if (std::strcmp(PepType_GetFullyQualifiedNameStr(Py_TYPE(slot)), "compiled_function") == 0) {
         ret.isMethod = false;
         ret.function = slot;
@@ -512,6 +535,24 @@ struct ArgCount
     int max;
 };
 
+// Number of positional parameters of a slot function that have a default.
+static int defaultArgCount(PyObject *function)
+{
+    if (PyFunction_Check(function)) {
+        auto *defaults = PepFunction_GetDefaults(function);
+        return defaults != nullptr ? int(PyTuple_Size(defaults)) : 0;
+    }
+
+    // A compiled function: PyFunction_GetDefaults() raises SystemError for it, but
+    // it has the attribute.
+    Shiboken::AutoDecRef defaults(PyObject_GetAttrString(function, "__defaults__"));
+    if (defaults.isNull()) {
+        PyErr_Clear();
+        return 0;
+    }
+    return PyTuple_Check(defaults.object()) ? int(PyTuple_Size(defaults.object())) : 0;
+}
+
 // Return a pair of minimum / arg count "foo(p1, p2=0)" -> {1, 2}
 ArgCount argCount(const FunctionArgumentsResult &args)
 {
@@ -519,10 +560,8 @@ ArgCount argCount(const FunctionArgumentsResult &args)
     ArgCount result{-1, -1};
     if ((PepCode_GET_FLAGS(args.objCode) & CO_VARARGS) == 0) {
         result.min = result.max = PepCode_GET_ARGCOUNT(args.objCode);
-        if (args.function != nullptr) {
-            if (auto *defaultArgs = PepFunction_GetDefaults(args.function))
-                result.min -= PyTuple_Size(defaultArgs);
-        }
+        if (args.function != nullptr)
+            result.min -= defaultArgCount(args.function);
     }
     return result;
 }
